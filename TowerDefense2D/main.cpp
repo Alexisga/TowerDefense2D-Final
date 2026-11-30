@@ -2,6 +2,7 @@
 
 #include "Game.h"
 #include <algorithm>
+#include <array>
 
 // Resuelve los recursos, abre la ventana y mantiene el juego activo hasta que se cierre.
 int main()
@@ -54,70 +55,54 @@ int main()
     SetTargetFPS(60);
     InitAudioDevice();
     const bool audioReady = IsAudioDeviceReady();
-    Music music{}, combat{};
-    bool combatLoaded = false;
+    Music music{};
+    Sound shot{}, horn{}, hit{}, build{}, baseDamage{};
+    std::array<Sound, 2> footsteps{};
     float intensity = 0.0f;
-    Sound shot{}, horn{}, hit{};
-    bool musicLoaded = false, shotLoaded = false, hornLoaded = false, hitLoaded = false;
+    float timeToFootstep = 0.0f;
+    size_t nextFootstep = 0;
+    bool muted = false;
     if (audioReady)
     {
-        const auto loadEffect = [&](const std::filesystem::path &path, Sound &sound,
-                                    float volume, bool &loaded)
+        const auto loadEffect = [](const std::filesystem::path &path, float volume)
         {
-            if (!std::filesystem::is_regular_file(path))
-                return;
-            sound = LoadSound(path.string().c_str());
-            loaded = sound.frameCount > 0;
-            if (loaded)
-                SetSoundVolume(sound, volume);
+            Sound sound{};
+            if (std::filesystem::is_regular_file(path))
+            {
+                sound = LoadSound(path.string().c_str());
+                if (sound.frameCount > 0)
+                    SetSoundVolume(sound, volume);
+            }
+            return sound;
         };
         const auto musicPath = audioDir / "Loop_The_Bards_Tale.wav";
         if (std::filesystem::is_regular_file(musicPath))
         {
             music = LoadMusicStream(musicPath.string().c_str());
-            musicLoaded = music.frameCount > 0;
-            if (musicLoaded)
+            if (music.frameCount > 0)
             {
                 music.looping = true;
-                SetMusicVolume(music, 0.30f);
+                SetMusicVolume(music, 0.23f);
                 PlayMusicStream(music);
             }
         }
-        const auto combatPath = audioDir / "combate.wav";
-        if (std::filesystem::is_regular_file(combatPath))
-        {
-            combat = LoadMusicStream(combatPath.string().c_str());
-            combatLoaded = combat.frameCount > 0;
-            if (combatLoaded)
-            {
-                combat.looping = true;
-                SetMusicVolume(combat, 0.0f);
-                PlayMusicStream(combat);
-            }
-        }
-        loadEffect(audioDir / "disparo.wav", shot, 0.55f, shotLoaded);
-        if (!shotLoaded)
-            loadEffect(audioDir / "sfxmint-impact-bow-20.wav", shot, 0.45f, shotLoaded);
-        loadEffect(audioDir / "sfxmint-war-horn-04.wav", horn, 0.55f, hornLoaded);
-        // Acepta distintas carpetas creadas al extraer el paquete Kenney.
-        std::error_code ec;
-        if (std::filesystem::is_directory(audioDir, ec))
-        {
-            for (std::filesystem::recursive_directory_iterator it(
-                     audioDir, std::filesystem::directory_options::skip_permission_denied, ec), end;
-                 !ec && it != end; it.increment(ec))
-            {
-                if (it->path().filename() == "impactGeneric_light_000.ogg")
-                {
-                    loadEffect(it->path(), hit, 0.40f, hitLoaded);
-                    if (hitLoaded)
-                        break;
-                }
-            }
-        }
+        const auto kenney = audioDir / "kenney_impact-sounds" / "Audio";
+        shot = loadEffect(audioDir / "sfxmint-impact-bow-20.wav", 0.45f);
+        horn = loadEffect(audioDir / "sfxmint-war-horn-04.wav", 0.55f);
+        hit = loadEffect(kenney / "impactGeneric_light_000.ogg", 0.35f);
+        build = loadEffect(kenney / "impactPlank_medium_000.ogg", 0.45f);
+        baseDamage = loadEffect(kenney / "impactWood_heavy_000.ogg", 0.50f);
+        footsteps[0] = loadEffect(kenney / "footstep_grass_000.ogg", 0.16f);
+        footsteps[1] = loadEffect(kenney / "footstep_grass_001.ogg", 0.16f);
     }
     else
         TraceLog(LOG_WARNING, "AUDIO: Dispositivo no disponible; juego sin sonido.");
+
+    const auto playEffect = [](Sound sound)
+    {
+        if (sound.frameCount > 0)
+            PlaySound(sound);
+    };
 
     {
         // Este ámbito destruye Game y sus recursos antes del cierre del contexto gráfico.
@@ -129,39 +114,71 @@ int main()
             const auto beforeShots = game.AudioShots();
             const auto beforeHits = game.AudioHits();
             const auto beforeWaves = game.AudioWaves();
-            game.HandleInput(); // Procesa las acciones del jugador, como clics, selección de torres y teclas.         
-            game.Update(std::min(GetFrameTime(), 0.1f)); // Actualiza la simulación: oleadas, movimientos de enemigos, ataques, daño y condiciones de partida, cuando corresponde.
-            const bool paused = game.State() == GameState::PAUSADA;
-            const bool fighting = game.State() == GameState::ACTIVA &&
-                (!game.Enemies().empty() || game.Waves().Remaining() > 0);
-            const float target = fighting ? 1.0f : 0.0f;
-            if (!paused)
-                intensity += (target - intensity) * std::min(GetFrameTime() * 2.0f, 1.0f);
-            const auto updateTrack = [&](Music track, bool loaded, float volume)
+            const auto beforeTowers = game.Towers().size();
+            const int beforeLife = game.Life();
+            const float dt = std::min(GetFrameTime(), 0.1f);
+            game.HandleInput();
+            game.Update(dt);
+            if (audioReady && IsKeyPressed(KEY_M))
             {
-                if (!loaded) return;
+                muted = !muted;
+                SetMasterVolume(muted ? 0.0f : 1.0f);
+            }
+
+            const bool paused = game.State() == GameState::PAUSADA;
+            const bool enemiesMoving = game.State() == GameState::ACTIVA && !game.Enemies().empty();
+            if (music.frameCount > 0)
+            {
                 if (paused)
                 {
-                    if (IsMusicStreamPlaying(track)) PauseMusicStream(track);
+                    if (IsMusicStreamPlaying(music))
+                        PauseMusicStream(music);
                 }
                 else
                 {
-                    if (!IsMusicStreamPlaying(track)) ResumeMusicStream(track);
-                    SetMusicVolume(track, volume);
-                    UpdateMusicStream(track);
+                    if (!IsMusicStreamPlaying(music))
+                        ResumeMusicStream(music);
+                    const float target = enemiesMoving ? 1.0f : 0.0f;
+                    intensity += (target - intensity) * std::min(dt * 2.0f, 1.0f);
+                    SetMusicVolume(music, 0.23f + 0.07f * intensity);
+                    UpdateMusicStream(music);
                 }
-            };
-            updateTrack(music, musicLoaded, combatLoaded ? 0.30f * (1.0f - intensity) : 0.30f);
-            updateTrack(combat, combatLoaded, (musicLoaded ? intensity : 1.0f) * 0.36f);
-            if (shotLoaded && game.AudioShots() != beforeShots)
+            }
+
+            if (shot.frameCount > 0 && game.AudioShots() != beforeShots)
             {
                 SetSoundPitch(shot, GetRandomValue(92, 108) / 100.0f);
-                PlaySound(shot);
+                playEffect(shot);
             }
-            if (hitLoaded && game.AudioHits() != beforeHits)
-                PlaySound(hit);
-            if (hornLoaded && game.AudioWaves() != beforeWaves)
-                PlaySound(horn);
+            if (game.AudioHits() != beforeHits)
+                playEffect(hit);
+            if (game.AudioWaves() != beforeWaves)
+                playEffect(horn);
+            if (game.Towers().size() > beforeTowers)
+                playEffect(build);
+            if (game.Life() < beforeLife)
+                playEffect(baseDamage);
+
+            // Una pisada por intervalo para el grupo, aunque coincidan muchos enemigos.
+            if (enemiesMoving)
+            {
+                timeToFootstep -= dt;
+                if (timeToFootstep <= 0.0f)
+                {
+                    playEffect(footsteps[nextFootstep]);
+                    nextFootstep = (nextFootstep + 1) % footsteps.size();
+                    timeToFootstep = 0.50f;
+                }
+            }
+            else
+            {
+                if (timeToFootstep > 0.0f)
+                    for (Sound step : footsteps)
+                        if (step.frameCount > 0)
+                            StopSound(step);
+                timeToFootstep = 0.0f;
+            }
+
             BeginDrawing(); // Dibuja el estado actual del videojuego entre BeginDrawing() y EndDrawing().
             game.Draw(); 
             EndDrawing();
@@ -174,16 +191,11 @@ int main()
     }
 
     // Cierra Raylib después de liberar los recursos de Game.
-    if (musicLoaded)
+    if (music.frameCount > 0)
         UnloadMusicStream(music);
-    if (combatLoaded)
-        UnloadMusicStream(combat);
-    if (shotLoaded)
-        UnloadSound(shot);
-    if (hornLoaded)
-        UnloadSound(horn);
-    if (hitLoaded)
-        UnloadSound(hit);
+    for (Sound sound : {shot, horn, hit, build, baseDamage, footsteps[0], footsteps[1]})
+        if (sound.frameCount > 0)
+            UnloadSound(sound);
     if (audioReady)
         CloseAudioDevice();
     CloseWindow();

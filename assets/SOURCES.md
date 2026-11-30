@@ -28,3 +28,11 @@ Los originales se descargaron de `raw.githubusercontent.com/google/fonts/main/of
 - AssetManager: sprites procedurales anteriores conservados como reserva.
 
 Son aportes originales del código de este proyecto, no descargas de bibliotecas ni material de pago. No se incorporaron otros packs gráficos externos.
+
+## Audio
+
+- Música de fondo: [The Bard’s Tale, de RandomMind](https://opengameart.org/content/medieval-the-bards-tale), en su versión original para bucle. CC0 1.0.
+- Disparo y aviso de oleada: [Whooshing Bow and Arrow Release 20](https://sfxmint.com/sounds/impact-bow-20) y [Short War Horn 04](https://sfxmint.com/sounds/war-horn-04), de SFXMint. Ambos son efectos generados con IA y publicados bajo CC0 1.0.
+- Pisadas, impacto, construcción y golpe al portón: [Impact Sounds, de Kenney](https://kenney.nl/assets/impact-sounds). CC0 1.0. El aviso original se conserva en el paquete de audio.
+
+La música sube suavemente de volumen durante el combate. La tecla M activa o silencia el audio.
