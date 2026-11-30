@@ -41,6 +41,7 @@ bool Game::SelectTower(TowerType t)
     selection_ = t;
     selected_ = true;
     error_ = false;
+    messageTime_ = 0;
     return true;
 }
 // Consulta las torres existentes por índice de casilla.
@@ -48,6 +49,16 @@ bool Game::Occupied(int slot) const
 {
     return std::any_of(towers_.begin(), towers_.end(),
                        [slot](const Tower &t) { return t.Slot() == slot; });
+}
+// Usa el centro donde quedaría la torre, igual que la lógica de disparo.
+const char *Game::RangeError(int slot) const
+{
+    const Vector2 center = map_.BuildSlots()[slot];
+    if (map_.RouteInRange(center, Stats(selection_).range))
+        return nullptr;
+    if (selection_ == TowerType::Basic && map_.RouteInRange(center, Stats(TowerType::LongRange).range))
+        return "Solo torre de largo alcance.";
+    return "La ruta está fuera del alcance de esta torre.";
 }
 // Valida la construcción antes de cambiar las torres o las monedas; informa si se realizó.
 bool Game::TryBuild(Vector2 p)
@@ -66,6 +77,11 @@ bool Game::TryBuild(Vector2 p)
     if (Occupied(slot))
     {
         message_ = "Esta casilla ya está ocupada.";
+        return false;
+    }
+    if (const char *rangeError = RangeError(slot))
+    {
+        message_ = rangeError;
         return false;
     }
     // El coste depende del tipo seleccionado; un saldo insuficiente no modifica monedas ni torres.
@@ -243,18 +259,23 @@ void Game::Draw(Vector2 pointer)
     {
         error = false;
         message = "Selecciona una torre y una casilla libre.";
-        if (selected_)
+    }
+    if (state_ == GameState::ACTIVA && selected_)
+    {
+        if (CheckCollisionPointRec(pointer, {24, 112, 888, 536}))
         {
-            auto p = pointer;
-            int slot = map_.SlotAt(p);
-            if (CheckCollisionPointRec(p, {24, 112, 888, 536}))
+            const int slot = map_.SlotAt(pointer);
+            const bool occupied = slot >= 0 && Occupied(slot);
+            const char *rangeError = slot >= 0 && !occupied ? RangeError(slot) : nullptr;
+            if (messageTime_ <= 0 || rangeError)
             {
-                bool valid = slot >= 0 && !Occupied(slot) && coins_ >= Stats(selection_).cost;
-                Vector2 center = slot >= 0 ? map_.BuildSlots()[slot] : p;
-                Color c = valid ? Color{134, 205, 122, 255} : Color{230, 89, 68, 255};
+                const auto stats = Stats(selection_);
+                const bool valid = slot >= 0 && !occupied && !rangeError && coins_ >= stats.cost;
+                const Vector2 center = slot >= 0 ? map_.BuildSlots()[slot] : pointer;
+                const Color c = valid ? Color{134, 205, 122, 255} : Color{230, 89, 68, 255};
                 BeginScissorMode(25, 113, 886, 534);
-                DrawCircleV(center, Stats(selection_).range, Fade(c, 0.1f));
-                DrawCircleLinesV(center, Stats(selection_).range, Fade(c, 0.6f));
+                DrawCircleV(center, stats.range, Fade(c, 0.1f));
+                DrawCircleLinesV(center, stats.range, Fade(c, 0.6f));
                 DrawRectangleLinesEx({center.x - 22, center.y - 22, 44, 44}, 2, c);
                 if (valid)
                     assets_.Sprite(selection_ == TowerType::Basic ? "basic" : "long", center, 1,
@@ -266,15 +287,21 @@ void Game::Draw(Vector2 pointer)
                 }
                 EndScissorMode();
                 error = !valid;
-                message = valid ? "Casilla válida. Clic para construir: " +
-                                      std::to_string(Stats(selection_).cost) + " monedas."
-                                : (slot < 0 ? "No puedes construir en esta zona."
-                                            : (Occupied(slot) ? "Esta casilla ya está ocupada."
-                                                              : "Monedas insuficientes."));
+                if (rangeError)
+                    message = rangeError;
+                else if (valid)
+                    message = "Casilla válida. Clic para construir: " + std::to_string(stats.cost) +
+                              " monedas.";
+                else if (slot < 0)
+                    message = "No puedes construir en esta zona.";
+                else if (occupied)
+                    message = "Esta casilla ya está ocupada.";
+                else
+                    message = "Monedas insuficientes.";
             }
-            else
-                message = "Torre seleccionada. Elige una casilla marcada.";
         }
+        else if (messageTime_ <= 0)
+            message = "Torre seleccionada. Elige una casilla marcada.";
     }
     // Comunica los errores del CSV en la barra de mensajes.
     if (!logger_.Error().empty())

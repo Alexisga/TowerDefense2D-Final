@@ -92,6 +92,7 @@ class Game
     void Log(const std::string &event, const std::string &detail = "", // registra un acontecimiento.
              const std::string &result = "");
     bool Occupied(int slot) const; // comprueba si una casilla está ocupada.
+    const char *RangeError(int slot) const;
     void Finish(GameState result);// establece el resultado final de una partida.
     GameConfig config_;
     GameState state_ = GameState::MENU;
