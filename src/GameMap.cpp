@@ -24,6 +24,26 @@ bool GameMap::IsPermitted(Vector2 p) const
 {
     return SlotAt(p) >= 0;
 }
+bool GameMap::RouteInRange(Vector2 position, float range) const
+{
+    const float rangeSquared = range * range;
+    for (size_t i = 1; i < waypoints_.size(); ++i)
+    {
+        const Vector2 start = waypoints_[i - 1];
+        const Vector2 end = waypoints_[i];
+        const Vector2 segment{end.x - start.x, end.y - start.y};
+        const float lengthSquared = DistanceSquared(start, end);
+        const float projection = (position.x - start.x) * segment.x +
+                                 (position.y - start.y) * segment.y;
+        const float t = lengthSquared > 0
+                            ? std::clamp(projection / lengthSquared, 0.0f, 1.0f)
+                            : 0.0f;
+        const Vector2 closest{start.x + t * segment.x, start.y + t * segment.y};
+        if (DistanceSquared(position, closest) <= rangeSquared)
+            return true;
+    }
+    return false;
+}
 // Recorta el dibujo al área del mapa y compone terreno, camino y decoración.
 void GameMap::Draw(const AssetManager &a) const
 {

@@ -19,6 +19,8 @@ class GameMap
     int SlotAt(Vector2 position) const;
     // Comprueba únicamente la zona; Game verifica la ocupación y las monedas.
     bool IsPermitted(Vector2 position) const;
+    // Comprueba si un tramo de la ruta pasa dentro del alcance.
+    bool RouteInRange(Vector2 position, float range) const;
     // Representa el escenario sin cambiar la ruta que utilizan los enemigos.
     void Draw(const AssetManager &assets) const;
 

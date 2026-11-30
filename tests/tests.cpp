@@ -86,6 +86,28 @@ void LogicTests()
           "RF-03/RF-05: torre larga y descuento de 90");
     Check(!game.TryBuild({576, 320}) && game.Coins() == 40 && game.Towers().size() == 2,
           "RF-04: saldo insuficiente sin descuento");
+    GameConfig oneWave;
+    oneWave.totalWaves = 1;
+    for (const Vector2 slot : {Vector2{96, 452}, Vector2{744, 548}})
+    {
+        const auto label = " (x=" + std::to_string(static_cast<int>(slot.x)) + ")";
+        Game coverage(oneWave, "tests/tmp/build-range.csv");
+        coverage.Start();
+        Check(coverage.SelectTower(TowerType::Basic) && !coverage.TryBuild(slot) &&
+                  coverage.Coins() == oneWave.initialCoins && coverage.Towers().empty(),
+              "Alcance: basica rechazada sin cobro" + label);
+        Check(coverage.SelectTower(TowerType::LongRange) && coverage.TryBuild(slot) &&
+                  coverage.Coins() == oneWave.initialCoins - Stats(TowerType::LongRange).cost &&
+                  coverage.Towers().size() == 1,
+              "Alcance: torre larga permitida con un solo cobro" + label);
+        Simulate(coverage, 70);
+        Check(coverage.Kills() > 0, "Alcance: la torre larga elimina enemigos" + label);
+    }
+    Game slotCenter({}, "tests/tmp/build-center.csv");
+    slotCenter.Start();
+    Check(slotCenter.SelectTower(TowerType::Basic) && slotCenter.TryBuild({624, 518}) &&
+              DistanceSquared(slotCenter.Towers().front().Position(), {624, 500}) == 0,
+          "Alcance: se valida el centro de la casilla");
     // Verificar que ninguna casilla permitida invade los segmentos del camino.
     bool safe = true;
     auto &map = game.Map();
