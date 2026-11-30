@@ -14,6 +14,7 @@ class Projectile
     {
         return active_;
     }
+    bool Hit() const { return hit_; }
     Vector2 Position() const
     {
         return position_;
@@ -28,4 +29,5 @@ class Projectile
     int targetId_, damage_;
     float speed_;
     bool active_ = true;
+    bool hit_ = false;
 };
