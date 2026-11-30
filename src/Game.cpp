@@ -185,13 +185,22 @@ void Game::Update(float dt)
     messageTime_ = std::max(0.0f, messageTime_ - dt);
     // Genera apariciones y actualiza movimiento, disparos e impactos, en ese orden.
     if (waves_.Update(dt, enemies_.empty(), enemies_, map_.Waypoints().front()))
+    {
+        ++audioWaves_;
         Log("INICIO_OLEADA");
+    }
     for (auto &e : enemies_)
         e.Update(dt, map_.Waypoints());
+    const auto previousShots = shots_.size();
     for (auto &t : towers_)
         t.Update(dt, enemies_, shots_);
+    audioShots_ += shots_.size() - previousShots;
     for (auto &s : shots_)
+    {
         s.Update(dt, enemies_);
+        if (s.Hit())
+            ++audioHits_;
+    }
     // Liquida cada enemigo inactivo una vez antes de retirarlo:
     // la eliminación entrega monedas y el escape descuenta vida de la base.
     for (const auto &e : enemies_)

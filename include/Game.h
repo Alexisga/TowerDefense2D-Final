@@ -40,6 +40,9 @@ class Game
     {
         return state_;
     }
+    unsigned long long AudioShots() const { return audioShots_; }
+    unsigned long long AudioHits() const { return audioHits_; }
+    unsigned long long AudioWaves() const { return audioWaves_; }
     int Coins() const
     {
         return coins_;
@@ -102,6 +105,7 @@ class Game
     std::vector<Tower> towers_; // Coleccion: Contiene las torres construidas
     std::vector<Projectile> shots_; 
     // Aqui se almacenan datos como monedas, vida, enemigos eliminados, tiempo transcurrido, selección de torre y errores de interfaz.
+    unsigned long long audioShots_ = 0, audioHits_ = 0, audioWaves_ = 0;
     int coins_, life_, kills_ = 0;
     float activeTime_ = 0, messageTime_ = 0;
     bool selected_ = false, error_ = false;

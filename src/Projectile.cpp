@@ -27,6 +27,7 @@ void Projectile::Update(float dt, std::vector<Enemy> &enemies)
     {
         position_ = p;
         e->TakeDamage(damage_);
+        hit_ = true;
         active_ = false;
         return;
     }
